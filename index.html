@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI 챗봇 - 마음 (Maum) Art Museum</title>
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <style>
+        /* --- 디자인: 사용자 선호 고정 스타일 (변경 없음) --- */
+        :root { --primary-grad: linear-gradient(120deg, #84fab0 0%, #8fd3f4 100%); --learning-grad: linear-gradient(120deg, #f6d365 0%, #fda085 100%); --bg-color: #e9ecef; }
+        body { font-family: 'Pretendard', 'Apple SD Gothic Neo', sans-serif; background-color: var(--bg-color); display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; overflow: hidden; }
+        .chat-container { width: 100%; max-width: 400px; height: 100%; max-height: 700px; background-color: white; border-radius: 20px; box-shadow: 0 15px 35px rgba(0,0,0,0.15); display: flex; flex-direction: column; overflow: hidden; position: relative; }
+        @media (max-width: 480px) { .chat-container { border-radius: 0; height: 100vh; max-height: none; } }
+        .chat-header { background: var(--primary-grad); padding: 12px 15px; height: 45px; display: flex; align-items: center; justify-content: space-between; z-index: 100; transition: background 0.3s; }
+        .chat-header.learning { background: var(--learning-grad); }
+        .header-info { display: flex; flex-direction: column; }
+        .header-title { color: white; font-size: 1.1rem; font-weight: 800; text-shadow: 0 1px 2px rgba(0,0,0,0.1); }
+        .header-status { font-size: 0.7rem; color: rgba(255,255,255,0.9); display: flex; align-items: center; gap: 4px; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; background-color: #ccc; display: inline-block; }
+        .status-dot.online { background-color: #00ff00; box-shadow: 0 0 5px #00ff00; }
+        .header-btn-group { display: flex; gap: 6px; }
+        .icon-btn { background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.4); color: white; font-size: 0.9rem; cursor: pointer; border-radius: 8px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
+        .icon-btn:hover { background: rgba(255,255,255,0.4); transform: scale(1.05); }
+        .maum-sleep { background-color: #ff6b6b; border-color: #ff8787; }
+        .chat-messages { flex: 1; padding: 15px; overflow-y: auto; background-color: #f8f9fa; display: flex; flex-direction: column; gap: 12px; scroll-behavior: smooth; }
+        .chat-messages::-webkit-scrollbar { width: 5px; }
+        .chat-messages::-webkit-scrollbar-thumb { background-color: #d1d5db; border-radius: 3px; }
+        .message { max-width: 80%; padding: 12px 16px; border-radius: 18px; font-size: 0.95rem; line-height: 1.5; box-shadow: 0 2px 5px rgba(0,0,0,0.03); position: relative; word-break: break-word; animation: slideUp 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+        .bot-message { align-self: flex-start; background-color: #ffffff; color: #333; border-bottom-left-radius: 4px; border: 1px solid #e1e1e1; }
+        .bot-message a { color: #007bff; font-weight: bold; text-decoration: none; border-bottom: 1px solid #007bff; }
+        .user-message { align-self: flex-end; background: var(--primary-grad); color: #fff; border-bottom-right-radius: 4px; }
+        .friend-message { align-self: flex-start; background-color: #e3f2fd; color: #333; border-bottom-left-radius: 4px; border: 1px solid #bbdefb; }
+        .friend-label { font-size: 0.75rem; color: #666; margin-left: 5px; margin-bottom: 2px; }
+        .system-message { align-self: center; background-color: #fff3cd; color: #856404; font-size: 0.8rem; padding: 5px 12px; border-radius: 15px; border: 1px solid #ffeeba; text-align: center; margin: 10px 0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .input-area { padding: 15px; background-color: white; border-top: 1px solid #f1f1f1; display: flex; gap: 10px; align-items: center; }
+        input[type="text"] { flex: 1; padding: 12px 15px; border: 2px solid #eee; border-radius: 25px; outline: none; font-size: 0.95rem; transition: border-color 0.3s; background-color: #fafafa; }
+        input[type="text"]:focus { border-color: #8fd3f4; background-color: white; }
+        .send-btn { width: 45px; height: 45px; background: var(--primary-grad); color: white; border: none; border-radius: 50%; cursor: pointer; display: flex; justify-content: center; align-items: center; box-shadow: 0 4px 6px rgba(0,0,0,0.1); transition: transform 0.1s; }
+        .send-btn:active { transform: scale(0.95); }
+        .learning-mode .send-btn { background: var(--learning-grad); }
+        .typing-indicator { font-size: 0.75rem; color: #aaa; margin-left: 20px; margin-bottom: 8px; display: none; align-items: center; gap: 2px; }
+        .typing-dots span { width: 4px; height: 4px; background: #aaa; border-radius: 50%; display: inline-block; animation: bounce 1.4s infinite ease-in-out both; }
+        .typing-dots span:nth-child(1) { animation-delay: -0.32s; } .typing-dots span:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+        /* 아트 텍스트: 모바일에서도 잘 보이게 폰트 크기 조정 및 스크롤 */
+        .art-text { font-family: 'Courier New', monospace; font-size: 0.6rem; line-height: 1.0; white-space: pre; display: block; margin: 10px auto; text-align: center; overflow-x: auto; background: #fff; padding: 10px; border: 1px dashed #ccc; border-radius: 10px; max-width: 100%; }
+        .modal-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); backdrop-filter: blur(3px); display: none; justify-content: center; align-items: center; z-index: 200; opacity: 0; transition: opacity 0.2s; }
+        .modal-overlay.show { opacity: 1; }
+        .modal-content { width: 85%; height: 70%; background: white; border-radius: 20px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.2); transform: scale(0.95); transition: transform 0.2s; }
+        .modal-overlay.show .modal-content { transform: scale(1); }
+        .modal-header { padding: 15px; background: #f8f9fa; font-weight: bold; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; }
+        .history-list { flex: 1; padding: 10px; overflow-y: auto; }
+        .session-item { padding: 12px; border-bottom: 1px solid #f1f1f1; cursor: pointer; display: flex; justify-content: space-between; align-items: center; border-radius: 8px; transition: background 0.2s; }
+        .session-item:hover { background: #f1f3f5; }
+        .session-info { flex: 1; overflow: hidden; }
+        .session-title { font-weight: bold; color: #333; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .session-date { font-size: 0.75rem; color: #aaa; margin-top: 2px; }
+        .close-btn { border: none; background: none; font-size: 1.5rem; cursor: pointer; color: #666; }
+        .clear-btn { padding: 15px; background: #ff6b6b; color: white; border: none; cursor: pointer; width: 100%; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="chat-container" id="mainContainer">
+        <div class="chat-header" id="chatHeader">
+            <div class="header-info">
+                <span class="header-title" id="headerTitle">마음 (Maum)</span>
+                <span class="header-status"><span class="status-dot" id="statusDot"></span> <span id="statusText">혼자 대화 중</span></span>
+            </div>
+            <div class="header-btn-group">
+                <button class="icon-btn" id="maumToggleBtn" onclick="toggleMaum()" title="마음이 켜기/끄기">🤖</button>
+                <button class="icon-btn" onclick="inviteFriend()" title="친구 초대">🔗</button>
+                <button class="icon-btn" onclick="startNewSession()" title="새 대화">＋</button>
+                <button class="icon-btn" onclick="openHistory()" title="대화 목록">≡</button>
+            </div>
+        </div>
+
+        <div class="chat-messages" id="chatMessages">
+            <div class="message bot-message">
+                안녕하세요. 당신의 마음을 듣는 완벽한 AI 친구,<br>
+                <strong>'마음'</strong>입니다. 🌿<br><br>
+                이제 <strong>100가지가 넘는 그림</strong>을 그릴 수 있어요! 🎨<br>
+                ("사자 그려줘", "맥주 그려줘" 등)
+            </div>
+        </div>
+        
+        <div class="typing-indicator" id="typingIndicator">
+            마음이가 그리는 중<div class="typing-dots"><span></span><span></span><span></span></div>
+        </div>
+
+        <div class="input-area">
+            <input type="text" id="userInput" placeholder="대화를 시작해보세요..." onkeypress="handleKeyPress(event)" autocomplete="off">
+            <button class="send-btn" onclick="sendMessage()">➤</button>
+        </div>
+
+        <div class="modal-overlay" id="historyModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <span>지난 대화 기록</span>
+                    <button class="close-btn" onclick="closeHistory()">&times;</button>
+                </div>
+                <div class="history-list" id="historyList"></div>
+                <button class="clear-btn" onclick="clearAllHistory()">모든 기록 삭제</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. The Massive Art Gallery (100+ ASCII Arts) ---
+        const asciiArtDB = {
+            // [동물]
+            '고양이': `\n      |\\__/,|   (\`\\\n    _.|o o  |_   ) )\n-(((---(((--------\n`,
+            '강아지': `\n   __      _\no'')}____//\n \`_/      )\n (_(_/-(_/\n`,
+            '토끼': `\n   \\   /\n    \\ /\n   (o_o)\n   (")_(")\n`,
+            '곰': `\n  (c"."c)\n   (   )\n   ( _ )\n`,
+            '사자': `\n   (")-(")\n  ( . o . )\n   (  "  )\n`,
+            '호랑이': `\n   (")-(")\n  ( o . o )\n   (  ^  )\n`,
+            '돼지': `\n  ^---^\n ( 'o' )\n (  u  )\n`,
+            '소': `\n  (oo)\n (    )\n (____)\n`,
+            '쥐': `\n  (o)(o)\n (      )\n  (____)\n`,
+            '원숭이': `\n   .-"-. \n _/.-.-.\\_\n( ( o o ) )\n |/  "  \\|\n  \\ .-. /\n  / \`"'\` \\\n`,
+            '닭': `\n   (~)\n   (o)\n  /(_)\\\n  ^   ^\n`,
+            '병아리': `\n  (o)>\n  / )\n  " "\n`,
+            '펭귄': `\n   (o_)\n  /   \\\n ( _|_ )\n`,
+            '오리': `\n   _ \n >(.)__\n  (___/\n`,
+            '물고기': `\n   o\n  o   <"(((><\n o\n`,
+            '고래': `\n     .-'\n  '--./  ._\n  '.,    (0)\n     |    /\n     '---'\n`,
+            '돌고래': `\n      _.-.\n    _/   o \n   (      /\n    \`---'\n`,
+            '상어': `\n      ^\n     / \\\n   /   \\\n  /_____\\\n ( O   O )\n`,
+            '문어': `\n   .---.\n  ( O O )\n  /| | |\\\n`,
+            '거미': `\n  / _ \\ \n\\_\\(_)/_/\n _//o\\\\_ \n  /   \\ \n`,
+            '나비': `\n  _   _\n ( \\ / )\n  \\ V /\n   ) (\n  (___)\n`,
+            '뱀': `\n   --..,_ \n (      "-._ \n  "-.     ".\n    "-.____)\n`,
+            '공룡': `\n               __\n              / _)\n     _.----._/ /\n    /         /\n __/ (  | (  |\n/__.-'|_|--|_|\n`,
+            '거북이': `\n  ____\n /  _  \\\n|  (o)  |\n \\_____/\n`,
+            '달팽이': `\n   __\n  /  \\\n |  ()|\n  \\__/\n`,
+            '개구리': `\n   (..)\n   (  )\n  /    \\\n`,
+            '판다': `\n   .---.\n  ( O O )\n   (   )\n   '---'\n`,
+            '여우': `\n   /\\   /\\\n  //\\\\_//\\\\\n  \\_     _/\n   / * * \\\n   \\_____/\n`,
+            '늑대': `\n    _,,_\n   / .. \\\n  (_    _)\n    /  \\\n`,
+            '양': `\n   ___\n  (o o)\n (  u  )\n  --- \n`,
+
+            // [음식]
+            '사과': `\n   ,--.\n  (    )\n   \`--'\n`,
+            '바나나': `\n   //\n  //\n //\n//\n`,
+            '포도': `\n   \\/\n  (OO)\n (OOOO)\n  (OO)\n   \\/\n`,
+            '딸기': `\n   \\/\n  |  |\n   \\/\n`,
+            '햄버거': `\n    _...._\n  .'      \`.\n |__________|\n |__________| \n |__________|\n`,
+            '피자': `\n   // \"\"\--.\n  ||  _._  ||\n  ||  (_)  ||\n   \\\\  _  //\n    \`---'\n`,
+            '케이크': `\n     i\n   __|__\n  |     |\n  |_____|\n`,
+            '아이스크림': `\n   (   )\n  (     )\n   (   )\n    \\ /\n     V\n`,
+            '커피': `\n    (\n     )\n  .____.\n  |    |]\n  \\____/\n`,
+            '맥주': `\n .~~~~.\n |    |\n |____|\n`,
+            '치킨': `\n   __\n  /  \\\n (    )\n  \\__/\n`,
+            '도넛': `\n   _ _\n /     \\\n|   O   |\n \\_ _ _/\n`,
+            '사탕': `\n   _   _\n  ( )-( )\n   -   -\n`,
+            '쿠키': `\n  (::)\n`,
+            '밥': `\n   (__)\n  (____)\n`,
+            '국수': `\n   ~~~~ \n  (____)\n`,
+            '소주': `\n   __\n  |  |\n  |__|\n`,
+            '우유': `\n  [__]\n  |  |\n  |__|\n`,
+            '핫도그': `\n  (________)\n   \\______/\n`,
+            '초콜릿': `\n  [||||]\n`,
+
+            // [사물]
+            '자동차': `\n      ______\n     /|_||_\\\\\`.__\n    (   _    _ _\\\\\n    =\`-(_)--(_)-'\n`,
+            '버스': `\n   ________________\n  |  |  |  |  |  | |\n  |__|__|__|__|__|__|\n  O              O\n`,
+            '기차': `\n       o O O\n     o\n   _____|~|____|~|__\n   |  o  | |  o  |  |\n  _|__o__|_|__o__|_|__\n`,
+            '비행기': `\n       __!__\n   _____(_)_____\n      !  !  !\n`,
+            '자전거': `\n    __o\n  _ \\<_\n (_)/(_)\n`,
+            '배': `\n      | \n     /|\\\n    /_|_\\\n   _______ \n   \\_____/\n`,
+            '로켓': `\n    /\\\n   (  )\n   (  )\n  /|  |\\\n /_    _\\\n`,
+            '컴퓨터': `\n._______.\n|       |\n|_______|\n|_______|\n [ ] [ ]\n`,
+            '전화기': `\n(☎)\n |=|\n |=|\n |=|\n`,
+            '시계': `\n  .--.\n ( 12 )\n  '--'\n`,
+            '카메라': `\n  .__.\n |(O)|\n '---'\n`,
+            '책': `\n   ______\n  /     //\n /_____//\n(_____(\/\n`,
+            '연필': `\n  /\\\n |  |\n |  |\n \\__/\n`,
+            '가위': `\n   _   _\n  (_) (_)\n   \\ / \n    X\n   / \\\n`,
+            '열쇠': `\n  O==[]\n`,
+            '자물쇠': `\n   __\n  /  \\\n |____|\n`,
+            '선물': `\n   _[]_\n  [____]\n  [____]\n`,
+            '풍선': `\n   ( )\n    |\n`,
+            '왕관': `\n  /\\/\\/\\\n  |    |\n  '----'\n`,
+            '다이아몬드': `\n   /\\\n  <  >\n   \\/\n`,
+            '폭탄': `\n    ,--.\n   (    )\n    \`--'\n`,
+            '돈': `\n  [ $ ]\n`,
+            '안경': `\n  O-O\n`,
+            '모자': `\n   __\n  /  \\\n (____)\n`,
+            '우산': `\n   .--.\n  /____\\\n    | \n    J\n`,
+            'TV': `\n  [____]\n  |    |\n`,
+            '마이크': `\n   __\n  (  )\n   ||\n`,
+            '기타': `\n   __\n  (  )\n   ||\n  (  )\n`,
+            '피아노': `\n | || || |\n | || || |\n |_______|\n`,
+
+            // [자연/날씨]
+            '해': `\n      \\ | /\n    '-. O .-' \n      / | \\\n`,
+            '달': `\n    _.._\n  .' .-' \`.\n / .'\n | |\n \\ \`.\n  \`. \`'-._\n    \`'--'\n`,
+            '별': `\n      .\n   __/ \\__\n   \\     /\n   / . . \\\n   \\_____/\n`,
+            '구름': `\n   .--.\n .(    ).\n(___.__)\n`,
+            '비': `\n  ///// \n /////\n`,
+            '눈': `\n   * .  *\n  .  * .\n`,
+            '눈사람': `\n   _\n  (")\n ( : )\n( : : )\n`,
+            '꽃': `\n    _\n  _(_)_\n (_)@(_)\n   (_)\\\n     |\n    \\|/\n`,
+            '장미': `\n   @->-\n`,
+            '튤립': `\n   (V)\n    |\n`,
+            '나무': `\n    ###\n   #####\n  #######\n    ###\n     |\n     |\n`,
+            '산': `\n    /\\\n   /  \\\n  /____\\\n`,
+            '바다': `\n  ~~~~~~\n`,
+            '불': `\n   (  )\n  (    )\n (______)\n`,
+            '무지개': `\n  _.-.\n '    '\n`,
+
+            // [표정/캐릭터]
+            '웃음': `\n ( ^_^ )\n`,
+            '슬픔': `\n ( T_T )\n`,
+            '화남': `\n ( >_< )\n`,
+            '윙크': `\n ( ^_~ )\n`,
+            '선글라스': `\n ( -_- )\n`,
+            '유령': `\n   .-.\n  (o o)\n  | O |\n  '---'\n`,
+            '해골': `\n   .---.\n  ( x x )\n   '---'\n`,
+            '외계인': `\n   o   o\n    \\ /\n   ( O )\n    '-'\n`,
+            '로봇': `\n      [o_o]\n     /[_]\\ \n      ] [\n`,
+            '하트': `\n .:::.   .:::. \n:::::::.:::::::\n:::::::::::::::\n ':::::::::::'\n   ':::::::'\n     ':::'\n       '\n`,
+            '똥': `\n    (   )\n   (     )\n  (_______)\n`
+        };
+
+        const foodMenu = { '한식':['김치찌개','된장찌개','비빔밥','제육볶음','삼겹살','국밥','떡볶이'], '중식':['짜장면','짬뽕','탕수육','마라탕'], '일식':['초밥','돈가스','우동','라멘'], '양식':['파스타','피자','햄버거','스테이크'], '분식':['튀김','순대','어묵'] };
+        const jokes = ["왕이 넘어지면? 킹콩!", "바나나를 먹으면 나한테 반하나?", "오리가 얼면? 언덕!", "신사가 자기소개를 하면? 신사임당!", "자동차가 울면? 잉카!"];
+
+        // --- 2. The Logic Core (핵심 로직) ---
+        let context = { topic: null, detail: null };
+        const SESSIONS_KEY = 'maum_sessions_v4'; 
+        const LEARNING_KEY = 'maum_brain_v4';
+        let isLearning = false, isMaumActive = true, learningBuffer = [], currentSessionId = null, lastUserText = "";
+        let sessions = JSON.parse(localStorage.getItem(SESSIONS_KEY)) || [];
+        let customDB = JSON.parse(localStorage.getItem(LEARNING_KEY)) || {};
+        let peer = null, myConn = null, myId = null, isHost = false;
+
+        const conversationDB = [
+            { keywords: ['그려줘', '그림', '그려'], action: 'draw', score: 3 },
+            { keywords: ['계산', '더하기', '빼기', '곱하기', '나누기', '+', '-', '*', '/', 'x', 'X'], action: 'calc', score: 3 },
+            { keywords: ['배고파', '메뉴', '뭐먹', '저녁', '점심', '추천', '출출', '입 심심'], action: 'food', score: 3 },
+            { keywords: ['놀이공원', '에버랜드', '롯데월드', '유원지'], action: 'amusement', responses: ["와! 🎢 정말 신났겠어요! 놀이기구 많이 타셨나요?", "사람은 안 많았나요? 츄러스도 드셨는지 궁금해요!"], score: 2 },
+            { keywords: ['교통사고', '사고', '다쳤', '응급실', '119'], action: 'emergency', responses: ["저런... 🚑 몸은 괜찮으신가요? 정말 놀라셨겠어요.", "후유증이 없어야 할 텐데... 꼭 병원 가서 검사 받아보세요."], score: 2 },
+            { keywords: ['힘들어', '지쳐', '우울', '슬퍼', '괴로', '짜증', '눈물'], action: 'sad', responses: ["저런... 마음이 많이 무거우시군요. 무슨 일이 있었는지 제가 들어드릴게요.", "많이 힘드셨죠? 오늘은 아무 생각 말고 푹 쉬셨으면 좋겠어요. 😢"], score: 2 },
+            { keywords: ['행복', '기뻐', '좋아', '신나', '합격', '성공'], action: 'happy', responses: ["와!! 정말 축하드려요! 🎉 저까지 기분이 좋아지네요!", "대박! 오늘 같은 날은 맛있는 거 드셔야죠!"], score: 2 },
+            { keywords: ['응', '어', '그래', '알았어', '오키', 'ㅇㅇ', '네', '좋아'], type: 'agreement', score: 1 },
+            { keywords: ['아니', 'ㄴㄴ', '싫어', '별로', '아냐', '글쎄'], type: 'denial', score: 1 },
+            { keywords: ['안녕', '반가', '하이'], responses: ["안녕하세요! 오늘 기분은 어떠신가요? 😊", "어서오세요! 기다리고 있었어요. 🌿"], score: 1 },
+            { keywords: ['심심', '지루'], responses: ["심심하시군요! 저랑 가위바위보 한 판 어때요?", "재밌는 넌센스 퀴즈 해드릴까요? 아니면 그림 그려드릴까요?"], score: 1 },
+            { keywords: ['가위', '바위', '보'], action: 'rps', score: 2 }
+        ];
+
+        window.onload = () => { initChat(); };
+
+        function initChat() {
+            startNewSession();
+            peer = new Peer();
+            peer.on('open', (id) => { myId = id; const urlParams = new URLSearchParams(window.location.search); const roomId = urlParams.get('room'); if (roomId) connectToHost(roomId); else { isHost = true; peer.on('connection', (conn) => handleConnection(conn)); } });
+            peer.on('error', (err) => { console.error(err); addSystemMessage("연결 오류가 발생했습니다."); });
+        }
+
+        function connectToHost(hostId) { const conn = peer.connect(hostId); handleConnection(conn); }
+        function handleConnection(conn) {
+            myConn = conn;
+            conn.on('open', () => { const sysMsg = isHost ? "친구가 입장했습니다!" : "친구와 연결되었습니다!"; addSystemMessage(sysMsg); document.getElementById('statusDot').classList.add('online'); document.getElementById('statusText').innerText = "친구와 대화 중"; });
+            conn.on('data', (data) => {
+                if (data.sender === '마음' && !isHost) { addMessageToUI(data.text, 'bot-message', true); } 
+                else if (data.sender !== '마음') {
+                    addMessageToUI(data.text, 'friend-message', true, data.sender);
+                    if (isHost && !isLearning && isMaumActive) { setTimeout(() => { const botReply = generateResponse(data.text); addMessageToUI(botReply, 'bot-message', true); if(myConn) myConn.send({ sender: '마음', text: botReply }); }, 1000); }
+                }
+            });
+            conn.on('close', () => { addSystemMessage("연결이 종료되었습니다."); document.getElementById('statusDot').classList.remove('online'); document.getElementById('statusText').innerText = "혼자 대화 중"; });
+        }
+        function inviteFriend() { if (!myId) { alert("연결 초기화 중..."); return; } const link = `${window.location.origin}${window.location.pathname}?room=${myId}`; navigator.clipboard.writeText(link).then(() => alert("초대 링크 복사 완료! 친구에게 보내세요.")).catch(() => prompt("링크를 복사하세요:", link)); }
+
+        function handleKeyPress(e) { if (e.key === 'Enter') sendMessage(); }
+        function sendMessage() {
+            const text = userInput.value.trim(); if (text === "") return;
+            if (text === lastUserText && !isLearning) { addMessageToUI(text, 'user-message'); setTimeout(() => addMessageToUI("방금 하신 말씀이네요! 혹시 제가 못 알아들었나요? 😅", 'bot-message'), 500); userInput.value = ''; return; }
+            lastUserText = text;
+            const session = sessions.find(s => s.id === currentSessionId);
+            if (session && session.messages.length === 0 && !isLearning) { session.title = text; document.getElementById('headerTitle').innerText = text.substring(0, 12) + (text.length > 12 ? "..." : ""); }
+            addMessageToUI(text, 'user-message', !isLearning);
+            if (isLearning) learningBuffer.push(document.lastChild);
+            if (myConn && myConn.open) myConn.send({ sender: '친구', text: text });
+            userInput.value = '';
+            if (isMaumActive) { showTyping(); setTimeout(() => { const botReply = generateResponse(text); hideTyping(); addMessageToUI(botReply, 'bot-message', !isLearning); saveSessions(); if (myConn && myConn.open && isHost) myConn.send({ sender: '마음', text: botReply }); }, 600 + Math.random() * 600); } else { saveSessions(); }
+        }
+
+        function generateResponse(text) {
+            const cleanText = text.replace(/ /g, '').toLowerCase();
+            if (cleanText === '학습시작' || text === '학습 시작') { isLearning = true; learningBuffer = []; document.getElementById('chatHeader').classList.add('learning'); return "🎓 **학습 모드 ON**\n가르칠 내용을 **[질문=대답]** 형태로 알려주세요.\n(종료하려면 \"학습 끝\")"; }
+            if (cleanText === '학습끝' || text === '학습 끝') { isLearning = false; document.getElementById('chatHeader').classList.remove('learning'); learningBuffer.forEach(el => el.style.display = 'none'); learningBuffer = []; return "🎓 **학습 완료!**\n방금 가르쳐주신 내용은 제 머릿속에 저장했습니다."; }
+            if (isLearning) { if (text.includes('=')) { const parts = text.split('='); if (parts.length >= 2) { customDB[parts[0].trim().replace(/ /g, '').toLowerCase()] = parts[1].trim(); localStorage.setItem(LEARNING_KEY, JSON.stringify(customDB)); return `입력됨: **${parts[0].trim()}** → **${parts[1].trim()}**`; } } return "형식이 올바르지 않아요. **[A=B]** 형태로 입력해주세요."; }
+            if (customDB[cleanText]) return customDB[cleanText];
+
+            let bestMatch = null, maxScore = 0;
+            conversationDB.forEach(item => { let matchCount = 0; item.keywords.forEach(kw => { if (cleanText.includes(kw)) matchCount++; }); if (matchCount > 0) { const score = matchCount * (item.score || 1); if (score > maxScore) { maxScore = score; bestMatch = item; } } });
+
+            if (bestMatch && bestMatch.type === 'denial') { if (context.topic === 'food') return "음, 입맛에 안 맞으시나요? 🤔 그럼 **면 요리**나 **분식**은 어떠세요?"; if (context.topic === 'amusement') return "아, 별로였군요. 사람이 너무 많았나요? 😢"; return "그렇군요. 그럼 어떤 이야기를 해볼까요?"; }
+            if (bestMatch && bestMatch.type === 'agreement') { if (context.topic === 'food') { context.topic = null; return "좋아요! 맛있게 드세요! 😋"; } if (context.topic === 'emergency') { context.topic = null; return "네, 몸 조리 잘 하세요. 건강이 제일입니다."; } return "네! 더 궁금한 게 있거나 심심하시면 언제든 불러주세요."; }
+
+            if (bestMatch) {
+                context.topic = bestMatch.action || bestMatch.type || null;
+                const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+                if (bestMatch.action === 'calc') { try { return `🧮 계산 결과: **${new Function('return ' + text.replace(/[^0-9+\-*/().]/g, ''))()}**`; } catch { return "계산식을 이해하지 못했어요."; } }
+                
+                // [NEW] 스마트 그림 그리기 (100개+ 데이터 연동)
+                if (bestMatch.action === 'draw') {
+                    // 1. 특정 그림을 요청했는지 확인 (예: "사자 그려줘")
+                    const specificKey = Object.keys(asciiArtDB).find(k => cleanText.includes(k));
+                    if (specificKey) {
+                        return `짠! **${specificKey}** 그림입니다.\n<span class="art-text">${asciiArtDB[specificKey]}</span>`;
+                    }
+                    // 2. 그냥 "그림 그려줘" 한 경우 -> 랜덤 추천
+                    const keys = Object.keys(asciiArtDB);
+                    const randomSuggestions = [];
+                    while(randomSuggestions.length < 5) {
+                        const k = pick(keys);
+                        if(!randomSuggestions.includes(k)) randomSuggestions.push(k);
+                    }
+                    return `제가 그릴 수 있는 그림이 **${keys.length}**개나 있어요! 🎨\n예를 들어 이런 건 어때요?\n\n👉 **${randomSuggestions.join(', ')}**\n\n("사자 그려줘" 처럼 말해보세요!)`;
+                }
+
+                if (bestMatch.action === 'food') { const type = pick(Object.keys(foodMenu)); return `출출하시군요! 🤤 오늘은 **${type}** 어때요? 특히 **${pick(foodMenu[type])}** 강추!`; }
+                if (bestMatch.action === 'rps') { const rps = ['가위', '바위', '보']; return `안 내면 진 거! 가위 바위 보! 👉 **${pick(rps)}**`; }
+                if (bestMatch.responses) return pick(bestMatch.responses);
+            }
+
+            const query = encodeURIComponent(text);
+            return `"${text}"...<br>아직 제가 모르는 내용이에요. 😅<br>👉 <a href="https://search.naver.com/search.naver?query=${query}" target="_blank">네이버에서 찾아보기</a>`;
+        }
+
+        function addMessageToUI(text, className, save=true) {
+            const div = document.createElement('div');
+            if(className==='friend-message') { const n=document.createElement('div'); n.className='friend-label'; n.innerText='친구'; chatMessages.appendChild(n); }
+            div.className = `message ${className}`; div.innerHTML = text; chatMessages.appendChild(div); chatMessages.scrollTop = chatMessages.scrollHeight;
+            if(className.includes('system')) return;
+            if(save && currentSessionId) { const s = sessions.find(x => x.id === currentSessionId); if(s) s.messages.push({sender: className.includes('user')?'나':(className.includes('friend')?'친구':'마음'), text:text}); }
+            if(isLearning) learningBuffer.push(div);
+        }
+        function addSystemMessage(text) { const d=document.createElement('div'); d.className='system-message'; d.innerText=text; chatMessages.appendChild(d); chatMessages.scrollTop = chatMessages.scrollHeight; }
+        function showTyping() { typingIndicator.style.display = 'flex'; chatMessages.scrollTop = chatMessages.scrollHeight; }
+        function hideTyping() { typingIndicator.style.display = 'none'; }
+        function toggleMaum() { isMaumActive = !isMaumActive; const btn = document.getElementById('maumToggleBtn'); if (isMaumActive) { btn.innerText = '🤖'; btn.classList.remove('maum-sleep'); addSystemMessage("마음이가 깨어났습니다."); } else { btn.innerText = '💤'; btn.classList.add('maum-sleep'); addSystemMessage("마음이가 잠들었습니다."); } }
+        function startNewSession() { currentSessionId = Date.now().toString(); sessions.push({id:currentSessionId, title:"새 대화", date:new Date().toLocaleString(), messages:[]}); saveSessions(); chatMessages.innerHTML=''; addMessageToUI("안녕하세요. 당신의 마음을 듣는 완벽한 AI 친구,<br><strong>'마음'</strong>입니다. 🌿<br><br>무슨 이야기든 편하게 들려주세요.", 'bot-message', false); document.getElementById('headerTitle').innerText = "마음 (새 대화)"; isLearning=false; context.topic=null; }
+        function saveSessions() { localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions)); }
+        function openHistory() { const modal = document.getElementById('historyModal'); const list = document.getElementById('historyList'); list.innerHTML = ''; modal.style.display = 'flex'; setTimeout(() => modal.classList.add('show'), 10); const sorted = [...sessions].reverse(); if(sorted.length === 0) { list.innerHTML = '<div style="text-align:center; padding:20px; color:#999;">기록이 없습니다.</div>'; return; } sorted.forEach(s => { if(s.messages.length === 0 && s.id !== currentSessionId) return; const div = document.createElement('div'); div.className = 'session-item'; if(s.id === currentSessionId) div.style.background = '#e3f2fd'; div.innerHTML = `<div class="session-info" onclick="switchSession('${s.id}')"><span class="session-title">${s.title}</span><span class="session-date">${s.date}</span></div><button class="session-delete" onclick="deleteSession('${s.id}')">삭제</button>`; list.appendChild(div); }); }
+        function switchSession(id) { const s = sessions.find(x => x.id === id); if(!s) return; currentSessionId = id; document.getElementById('headerTitle').innerText = s.title; chatMessages.innerHTML = ''; if(s.messages.length===0) addMessageToUI("안녕하세요. 마음입니다. 🌿", 'bot-message', false); else s.messages.forEach(m => addMessageToUI(m.text, m.sender==='나'?'user-message':(m.sender==='친구'?'friend-message':'bot-message'), false)); closeHistory(); context.topic = null; }
+        function deleteSession(id) { if(!confirm("삭제하시겠습니까?")) return; sessions = sessions.filter(s => s.id !== id); saveSessions(); if(id === currentSessionId) { startNewSession(); closeHistory(); } else { openHistory(); } }
+        function clearAllHistory() { if(confirm("모든 기록을 삭제하시겠습니까? (학습 내용은 유지됨)")) { sessions = []; saveSessions(); startNewSession(); closeHistory(); } }
+        function closeHistory() { const modal = document.getElementById('historyModal'); modal.classList.remove('show'); setTimeout(() => modal.style.display = 'none', 200); }
+        window.onclick = e => { if(e.target == document.getElementById('historyModal')) closeHistory(); }
+    </script>
+</body>
+</html>
